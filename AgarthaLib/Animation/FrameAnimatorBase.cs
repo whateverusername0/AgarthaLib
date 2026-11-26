@@ -73,7 +73,10 @@ namespace AgarthaLib.Animation
             var defaultAnimation = GetDefaultAnimation();
 
             if (currentAnimation == defaultAnimation && queue != null && queue.Count > 0)
+            {
                 SetCurrentAnimation(queue[0]);
+                currentAnimation = GetCurrentAnimation();
+            }
 
             if (currentAnimation == null)
                 SetCurrentAnimation(defaultAnimation);
