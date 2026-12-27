@@ -12,19 +12,26 @@ namespace AgarthaLib.Goodies.Timing
         public float Lifetime = 1f;
         [EditorReadOnly] public float LifetimeTimer = 0f;
 
+        protected override void Start()
+        {
+            base.Start();
+
+            BoundObject = BoundObject != null ? BoundObject : this.gameObject;
+        }
+
         protected override void Update()
         {
             base.Update();
 
-            if (LifetimeTimer >= Lifetime)
-            {
-                if (SpawnOnDespawn != null)
-                    Instantiate(SpawnOnDespawn, BoundObject.transform.position, Quaternion.identity);
-                this.SafeDestroy(BoundObject);
-                return;
-            }
-
             LifetimeTimer += Time.deltaTime;
+
+            if (LifetimeTimer < Lifetime)
+                return;
+
+            if (SpawnOnDespawn != null)
+                Instantiate(SpawnOnDespawn, BoundObject.transform.position, Quaternion.identity);
+            
+            this.SafeDestroy(BoundObject);
         }
 
         public static void Trigger(GameObject boundObject, float lifetime)
