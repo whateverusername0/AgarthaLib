@@ -13,7 +13,7 @@ namespace AgarthaLib._2D.Tilemaps.RuleTiles
         [Header(nameof(BlendedRuleTile))]
         public bool EnableBlending = true;
         public List<string> BlendingTags = new();
-        public ObjectWhitelist<string> TagWhitelist = new();
+        public ObjectWhitelist<string> TagWhitelist = new(new(), new());
 
         public override bool RuleMatch(int neighbor, TileBase other)
         {

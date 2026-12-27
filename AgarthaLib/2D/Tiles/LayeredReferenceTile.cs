@@ -9,8 +9,8 @@ namespace AgarthaLib._2D.Tiles
     public abstract class LayeredReferenceTile<TLayer> : ReferenceTile where TLayer : Enum
     {
         [Header(nameof(LayeredReferenceTile<TLayer>))]
-        [SerializeField] protected TLayer _layer;
+        public TLayer Layer;
 
-        public int Layer => (int)(object)_layer;
+        public int LayerInt => (int)(object)Layer;
     }
 }
