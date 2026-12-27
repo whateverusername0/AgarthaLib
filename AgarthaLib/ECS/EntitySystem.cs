@@ -14,6 +14,8 @@ namespace AgarthaLib.ECS
     /// </remarks>
     public abstract class EntitySystem : MonoBehaviour
     {
+        protected EntitySystemManager SystemManager => EntitySystemManager.Instance;
+
         public abstract void Initialize();
         public abstract void UpdateSystem();
 

@@ -37,6 +37,7 @@ namespace AgarthaLib.ECS
             foreach (var s in typeof(EntitySystem).GetAllDerivatives())
             {
                 // TODO multithreading job unity system dots ecs etc etc bla bla
+                // todo change component model to classes maybe?
                 var go = gameObject.EnsureChild(s.Name);
                 var sc = go.EnsureComponent(s) as EntitySystem;
                 sc.Initialize();
@@ -58,5 +59,8 @@ namespace AgarthaLib.ECS
                 s.UpdateSystem();
             }
         }
+
+        public T GetSystem<T>() where T : EntitySystem
+            => GetComponentInChildren<T>(); // ig
     }
 }
