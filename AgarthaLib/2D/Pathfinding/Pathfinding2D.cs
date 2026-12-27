@@ -1,5 +1,4 @@
-﻿using AgarthaLib._2D.Grids;
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -7,111 +6,104 @@ using UnityEngine.Tilemaps;
 
 namespace AgarthaLib._2D.Pathfinding
 {
-    [Serializable] public class Pathfinding2D<TGrid, TTilemap, TLayer>
-        where TGrid : MapGrid<TTilemap, TLayer>
-        where TTilemap : MapGridLayer<TLayer>
-        where TLayer : Enum
+    [Serializable] public abstract class Pathfinding2D
     {
-        public TGrid ActiveGrid;
-        public TLayer ActiveLayer;
+        public Tilemap ActiveTilemap;
 
         public bool AllowDiagonalMovement = true;
 
-        public Predicate<(Vector2Int position, TileBase tile)> WalkableTilePredicate = null;
-
-        public Pathfinding2D(TLayer layer, TGrid grid)
+        public Pathfinding2D(Tilemap tm, bool allowDiagonal = true)
         {
-            ActiveLayer = layer;
-            ActiveGrid = grid;
+            ActiveTilemap = tm;
+            AllowDiagonalMovement = allowDiagonal;
         }
 
-        public bool IsWalkable(Vector2Int position, TileBase tile)
-            => WalkableTilePredicate?.Invoke((position, tile)) ?? true;
+        public abstract bool IsWalkable(Vector3Int position, TileBase tile);
 
-        public bool TryFindPath(Vector2 start, Vector2 end, out List<Vector2> path)
+        public bool TryFindPath(Vector3 start, Vector3 end, out List<Vector3> path)
         {
             path = FindPath(start, end);
             return path != null && path.Count > 0;
         }
 
-        public bool TryFindPath(Vector2Int start, Vector2Int end, out List<Vector2Int> path)
+        public bool TryFindPath(Vector3Int start, Vector3Int end, out List<Vector3Int> path)
         {
             path = FindPath(start, end);
             return path != null && path.Count > 0;
         }
 
-        public List<Vector2> FindPath(Vector2 start, Vector2 end)
+        public List<Vector3> FindPath(Vector3 start, Vector3 end)
         {
-            var grid = ActiveGrid;
-            if (grid == null) return null;
+            var map = ActiveTilemap;
+            if (map == null) return null;
 
-            var startInt = grid.WorldToTile(start);
-            var endInt = grid.WorldToTile(end);
+            var startInt = map.WorldToCell(start);
+            var endInt = map.WorldToCell(end);
 
             var path = FindPath(startInt, endInt);
             if (path == null || path.Count == 0)
                 return null;
 
-            var worldPath = new List<Vector2>(path.Count);
+            var worldPath = new List<Vector3>(path.Count);
             for (int i = 0; i < path.Count; i++)
-                worldPath[i] = grid.TileToWorld(path[i]);
+                worldPath[i] = map.CellToWorld(path[i]);
 
             return worldPath;
         }
 
-        public List<Vector2Int> FindPath(Vector2Int start, Vector2Int end)
+        public List<Vector3Int> FindPath(Vector3Int start, Vector3Int end)
         {
             if (start == end) return new(); // lol
 
-            var grid = ActiveGrid.GetTilemap(ActiveLayer);
-            if (grid == null) return null;
+            var map = ActiveTilemap;
+            if (map == null) return null;
 
-            var endTile = grid.GetTile(end);
+            var endTile = map.GetTile(end);
             if (!IsWalkable(end, endTile))
             {
-                var area = grid.GetAdjacentTiles(end, AllowDiagonalMovement)
+                var area = map.GetAdjacentTiles(end, AllowDiagonalMovement)
                     .Where(q => IsWalkable(q.Key, q.Value)).ToList();
                 if (area.Count == 0) return null;
                 end = area.First().Key;
             }
 
             var startNode = new Pathfinding2DNode(start);
-            var startNodeWorld = grid.TileToWorld(start);
+            var startNodeWorld = map.CellToWorld(start);
 
             var endNode = new Pathfinding2DNode(end);
-            var endNodeWorld = grid.TileToWorld(end);
+            var endNodeWorld = map.CellToWorld(end);
 
             var openSet = new List<Pathfinding2DNode>() { startNode };
-            var closedSet = new HashSet<Vector2Int>();
+            var closedSet = new HashSet<Vector3Int>();
 
-            var nodes = new Dictionary<Vector2Int, Pathfinding2DNode>
+            var nodes = new Dictionary<Vector3Int, Pathfinding2DNode>
             {
                 { start, startNode }
             };
 
             startNode.GCost = 0;
-            startNode.HCost = Vector2.Distance(startNodeWorld, endNodeWorld);
+            startNode.HCost = Vector3.Distance(startNodeWorld, endNodeWorld);
 
             while (openSet.Count > 0)
             {
                 var currentNode = GetLowestFCostNode(openSet);
-                var currentWorldPos = grid.TileToWorld(currentNode.Position);
+                var currentWorldPos = map.CellToWorld(currentNode.Position);
 
                 if (currentNode.Position == end)
-                    return ReconstructPath(grid, currentNode);
+                    return ReconstructPath(map, currentNode);
 
                 openSet.Remove(currentNode);
                 closedSet.Add(currentNode.Position);
 
-                foreach (var neighbor in grid.GetAdjacentTiles(currentNode.Position, AllowDiagonalMovement))
+                foreach (var neighbor in map.GetAdjacentTiles(currentNode.Position, AllowDiagonalMovement))
                 {
                     var pos = neighbor.Key;
-                    var posTiles = grid.GetTile(pos);
+                    var posTiles = map.GetTile(pos);
                     if (closedSet.Contains(pos) || !IsWalkable(pos, posTiles))
                         continue;
 
-                    var worldPos = grid.TileToWorld(pos);
-                    var tg = currentNode.GCost + Vector2.Distance(currentWorldPos, worldPos);
+                    var worldPos = map.CellToWorld(pos);
+                    var tg = currentNode.GCost + Vector3.Distance(currentWorldPos, worldPos);
 
                     if (!nodes.TryGetValue(pos, out var nNode))
                     {
@@ -122,7 +114,7 @@ namespace AgarthaLib._2D.Pathfinding
                     if (tg < nNode.GCost || !openSet.Contains(nNode))
                     {
                         nNode.GCost = tg;
-                        nNode.HCost = Vector2.Distance(worldPos, endNodeWorld);
+                        nNode.HCost = Vector3.Distance(worldPos, endNodeWorld);
                         nNode.Parent = currentNode;
 
                         if (!openSet.Contains(nNode))
@@ -134,10 +126,10 @@ namespace AgarthaLib._2D.Pathfinding
             return null;
         }
 
-        public List<Vector2> Truncate(List<Vector2> path)
+        public List<Vector3> Truncate(List<Vector3> path)
         {
-            var newPath = new List<Vector2>();
-            var lastDelta = Vector2.zero;
+            var newPath = new List<Vector3>();
+            var lastDelta = Vector3.zero;
             for (int i = 0; i < path.Count; i++)
             {
                 if (i == 0)
@@ -156,10 +148,10 @@ namespace AgarthaLib._2D.Pathfinding
             return newPath;
         }
 
-        public List<Vector2Int> Truncate(List<Vector2Int> path)
+        public List<Vector3Int> Truncate(List<Vector3Int> path)
         {
-            var newPath = new List<Vector2Int>();
-            var lastDelta = Vector2Int.zero;
+            var newPath = new List<Vector3Int>();
+            var lastDelta = Vector3Int.zero;
             for (int i = 0; i < path.Count; i++)
             {
                 if (i == 0) continue;
@@ -187,9 +179,9 @@ namespace AgarthaLib._2D.Pathfinding
             return best;
         }
 
-        private List<Vector2Int> ReconstructPath(TTilemap map, Pathfinding2DNode endNode)
+        private List<Vector3Int> ReconstructPath(Tilemap map, Pathfinding2DNode endNode)
         {
-            var path = new List<Vector2Int>();
+            var path = new List<Vector3Int>();
             var current = endNode;
             while (current != null)
             {
