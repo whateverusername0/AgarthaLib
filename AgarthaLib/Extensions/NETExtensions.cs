@@ -110,6 +110,46 @@ namespace AgarthaLib.Extensions
             return min;
         }
 
+        public static float Average<T>(this IEnumerable<T> source, Func<T, float> value)
+        {
+            if (source == null || source.Count() == 0)
+                return 0f;
+
+            var totalWeight = 0f;
+            foreach (var member in source)
+            {
+                var v = value(member);
+                totalWeight += v;
+            }
+
+            if (MathF.Abs(totalWeight) == 0)
+                return 0f;
+
+            return totalWeight / source.Count();
+        }
+
+        public static float Average<T>(this IEnumerable<T> source, Func<T, float> value, Func<T, float> weight)
+        {
+            if (source == null || source.Count() == 0)
+                return 0f;
+
+            var totalWeight = 0f;
+            var weightedSum = 0f;
+            foreach (var member in source)
+            {
+                var v = value(member);
+                var w = weight(member);
+
+                totalWeight += v;
+                weightedSum += v * w;
+            }
+
+            if (MathF.Abs(totalWeight) == 0)
+                return 0f;
+
+            return weightedSum / totalWeight;
+        }
+
         public static TEnum[] GetEnumValues<TEnum>() where TEnum : Enum
         {
             var values = Enum.GetValues(typeof(TEnum))

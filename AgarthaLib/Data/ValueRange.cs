@@ -13,5 +13,8 @@ namespace AgarthaLib.Data
         }
 
         public override readonly string ToString() => $"{Min}-{Max}";
+
+        public readonly bool IsInRange(T value)
+            => value.CompareTo(Min) >= 0 && value.CompareTo(Max) <= 0;
     }
 }

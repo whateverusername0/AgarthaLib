@@ -1,6 +1,9 @@
 using System;
 using UnityEngine;
 
+/// <summary>
+///     If you wanna store a variable that is referenced from scene, this is your way to go.
+/// </summary>
 [Serializable] public abstract class SerializedProperty<T> : MonoBehaviour
 {
     [SerializeField] protected T _value;

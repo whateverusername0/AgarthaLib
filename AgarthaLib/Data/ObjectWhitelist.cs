@@ -4,10 +4,16 @@ using System.Linq;
 
 namespace AgarthaLib.Data
 {
-    [Serializable] public class ObjectWhitelist<T> where T : IEquatable<T>
+    [Serializable] public class ObjectWhitelist<T>
     {
         public List<T> Whitelist = new();
         public List<T> Blacklist = new();
+
+        public ObjectWhitelist(List<T> whitelist, List<T> blacklist)
+        {
+            Whitelist = whitelist;
+            Blacklist = blacklist;
+        }
 
         public bool IsWhitelistPass(T t)
             => Whitelist.Any(q => t.Equals(q));
