@@ -9,12 +9,12 @@ namespace AgarthaLib.HTN
     {
         public HTNBlackboard Blackboard;
         [EditorReadOnly] public HTNPlan CurrentPlan;
+        [EditorReadOnly] public bool QueueCancelPlan = false;
 
         public float PlanChangeDelay = 1f;
 
-        private Coroutine
-            _updateCoroutine = null,
-            _updatePlanCoroutine = null;
+        private Coroutine _updateCoroutine = null;
+        private Coroutine  _updatePlanCoroutine = null;
 
         protected override void Update()
         {
@@ -43,14 +43,26 @@ namespace AgarthaLib.HTN
         {
             while (this.isActiveAndEnabled)
             {
-                if (CurrentPlan != null)
+                if (CurrentPlan == null)
                 {
-                    var ie = CurrentPlan.TaskUpdateEnumerator(this);
-                    ie.MoveNext();
-
-                    if (ie.IsFinished())
-                        CurrentPlan = null;
+                    yield return null;
+                    continue;
                 }
+
+                var plan = CurrentPlan;
+                QueueCancelPlan = false;
+                using var pte = plan.TaskUpdateEnumerator(this);
+                while (!QueueCancelPlan && pte.MoveNext())
+                {
+                    if (pte.IsFinished())
+                        break;
+
+                    yield return null;
+                }
+
+                // only reset if it's our current plan
+                if (CurrentPlan == plan)
+                    CurrentPlan = null;
 
                 yield return null;
             }
@@ -61,12 +73,13 @@ namespace AgarthaLib.HTN
             while (this.isActiveAndEnabled)
             {
                 var bestPlan = Blackboard.GetBestPlan(this);
-                if (CurrentPlan != bestPlan)
+                if (bestPlan != null && CurrentPlan != bestPlan)
                 {
                     if (CurrentPlan != null)
-                        CurrentPlan.ResetPlan();
+                        CurrentPlan.ResetTask();
 
                     CurrentPlan = bestPlan;
+                    QueueCancelPlan = true;
                 }
 
                 yield return new WaitForSeconds(PlanChangeDelay);

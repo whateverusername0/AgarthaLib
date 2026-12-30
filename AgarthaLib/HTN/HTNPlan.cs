@@ -6,12 +6,16 @@ using UnityEngine;
 
 namespace AgarthaLib.HTN
 {
+    /// <summary>
+    ///     A collection of tasks that can be executed in order or concurrently.
+    ///     Inherits <see cref="HTNTask"/> allowing nested plans.
+    /// </summary>
     [Serializable] public class HTNPlan : HTNTask
     {
         public List<SerializedHTNTaskData> Tasks = new();
         [EditorReadOnly] public HTNTaskStatus Status = HTNTaskStatus.Waiting;
 
-        [Tooltip("If true, tasks will update simultaneously. If false, tasks will update one by one.")]
+        [Tooltip("If true, tasks will update simultaneously. If false, tasks will update one after another.")]
         public bool UpdateConcurrently = true;
 
         [Tooltip("If true, will automatically reset the plan once all tasks are done.")]
@@ -22,72 +26,93 @@ namespace AgarthaLib.HTN
             if (Tasks == null || Tasks.Count == 0)
                 yield return HTNTaskStatus.Completed; // assume it's done
 
-            var ie = UpdateConcurrently
+            using var ie = UpdateConcurrently
                 ? ConcurrentTaskUpdateEnumerator(agent)
                 : OrderedTaskUpdateEnumerator(agent);
 
-            ie.MoveNext();
+            while (ie.MoveNext())
+            {
+                Status = ie.Current;
 
-            Status = ie.Current;
+                if (!ie.IsRunning())
+                    break; // need post processing first
 
-            if (!ie.IsRunning() && AutoResetPlan)
-                ResetPlan();
+                yield return Status;
+            }
 
-            yield return ie.Current;
+            var result = Status;
+            if (AutoResetPlan) ResetTask();
+            yield return result;
         }
 
         private IEnumerator<HTNTaskStatus> ConcurrentTaskUpdateEnumerator(HTNAgent agent)
         {
-            foreach (var task in Tasks)
+            var runningTasks = new List<IEnumerator<HTNTaskStatus>>();
+            foreach (var t in Tasks)
             {
-                var ie = task.Component.TaskUpdateEnumerator(agent);
-
-                // assume it's completed and does not require iteration
-                if (!task.IsRunning())
-                    continue;
-
+                var ie = t.Component.TaskUpdateEnumerator(agent);
                 ie.MoveNext();
-
-                task.Status = ie.Current;
+                runningTasks.Add(ie);
             }
 
-            if (!Tasks.Any(q => q.IsRunning()))
+            // updates all tasks per cycle
+            while (runningTasks.Any(q => q.IsRunning()))
             {
+                for (int i = 0; i < runningTasks.Count; i++)
+                {
+                    Tasks[i].Status = runningTasks[i].Current;
+
+                    if (!runningTasks[i].IsRunning())
+                        continue; // assume it's done
+
+                    runningTasks[i].MoveNext();
+                }
+
+                // returns failed only if all tasks failed
                 var failed = Tasks.All(q => q.Status == HTNTaskStatus.Failed);
-                yield return failed ? HTNTaskStatus.Failed : HTNTaskStatus.Completed;
+                yield return failed ? HTNTaskStatus.Failed : HTNTaskStatus.Continuing;
             }
 
-            yield return HTNTaskStatus.Continuing;
+            foreach (var t in runningTasks)
+                t?.Dispose();
+
+            yield return HTNTaskStatus.Completed;
         }
 
         private IEnumerator<HTNTaskStatus> OrderedTaskUpdateEnumerator(HTNAgent agent)
         {
             foreach (var task in Tasks)
             {
-                if (task.IsFinished())
-                    continue;
-
                 var ie = task.Component.TaskUpdateEnumerator(agent);
-                ie.MoveNext();
+                while (ie.MoveNext())
+                {
+                    task.Status = ie.Current;
+                    if (!task.IsRunning())
+                        break;
 
-                task.Status = ie.Current;
+                    yield return HTNTaskStatus.Continuing;
+                }
 
-                if (ie.Current == HTNTaskStatus.Failed)
+                // assume that if it's not completed, it's failed
+                // and if at least one fails, it's over
+                if (ie.Current != HTNTaskStatus.Completed)
+                {
                     yield return HTNTaskStatus.Failed;
-
-                break;
+                    yield break;
+                }
             }
 
-            if (Tasks.Any(q => q.IsRunning()))
-                yield return HTNTaskStatus.Continuing;
-            else yield return HTNTaskStatus.Completed;
+            yield return HTNTaskStatus.Completed;
         }
 
-        public void ResetPlan()
+        public override void ResetTask()
         {
             Status = HTNTaskStatus.Waiting;
             foreach (var task in Tasks)
+            {
                 task.Status = HTNTaskStatus.Waiting;
+                task.Component.ResetTask();
+            }
         }
     }
 }
